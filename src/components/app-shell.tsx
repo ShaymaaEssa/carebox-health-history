@@ -348,6 +348,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <main className="animate-rise-in mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-28 sm:px-6 md:pb-12 lg:px-10 lg:pt-8">
           {children}
+          <footer className="mt-10 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+            <Link to="/privacy" className="inline-flex min-h-9 items-center underline-offset-4 hover:text-primary hover:underline">
+              Privacy
+            </Link>
+          </footer>
         </main>
       </div>
 

@@ -6,13 +6,11 @@ import {
   ChevronRight,
   FileHeart,
   FileText,
-  LockKeyhole,
   Plus,
-  ShieldCheck,
+  Pill,
   User,
   Users,
 } from "lucide-react";
-import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
@@ -36,6 +34,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
         property: "og:description",
         content: "See every family member and their recent prescriptions in CareBox.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Dashboard,
@@ -155,7 +155,6 @@ function Dashboard() {
   const { user } = useAuth();
   const summary = useQuery(dashboardQuery);
   const members = useQuery(familyMembersQuery);
-  const [selectedMemberId, setSelectedMemberId] = useState<string>("all");
 
   const memberList = members.data ?? [];
   const nameById = new Map(memberList.map((m) => [m.id, m.name]));
@@ -186,31 +185,15 @@ function Dashboard() {
   const totalMembers = summary.data?.total_family_members ?? 0;
   const totalPrescriptions = summary.data?.total_prescriptions ?? 0;
 
-  const visibleRecent =
-    selectedMemberId === "all"
-      ? recent
-      : recent.filter((item) => item.family_member_id === selectedMemberId);
-
-  const membersInRecent = memberList.filter((m) =>
-    recent.some((item) => item.family_member_id === m.id),
-  );
-
   return (
     <div className="space-y-8 sm:space-y-10">
       {/* Greeting + Summary Stats */}
       <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-8">
         <div className="min-w-0 space-y-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-[11px] font-bold tracking-wider text-primary uppercase">
-            <LockKeyhole className="h-3 w-3" /> Family health vault
-          </span>
           <div>
             <h1 className="text-page-title text-balance text-foreground">{greetingText}</h1>
             <p className="text-body mt-2 max-w-xl text-muted-foreground">
-              {summary.isLoading
-                ? "Gathering your family’s prescription archive…"
-                : totalMembers > 0
-                  ? `${totalMembers} ${totalMembers === 1 ? "family profile" : "family profiles"} and ${totalPrescriptions} ${totalPrescriptions === 1 ? "prescription record" : "prescription records"} safely stored in your private vault.`
-                  : "A calm, private home for the prescription records you want close at hand."}
+              Your family’s prescription history, organized in one place.
             </p>
           </div>
         </div>
@@ -268,7 +251,7 @@ function Dashboard() {
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted-foreground">Prescriptions</p>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary text-primary">
-                <ShieldCheck className="h-3.5 w-3.5" />
+                <Pill className="h-3.5 w-3.5" />
               </span>
             </div>
             {summary.isLoading ? (
@@ -286,9 +269,8 @@ function Dashboard() {
                     {totalPrescriptions === 1 ? "record" : "records"}
                   </span>
                 </div>
-                <p className="mt-3 flex items-center gap-1 text-[11px] font-semibold text-primary">
-                  <LockKeyhole className="h-3 w-3 shrink-0" />
-                  <span>Private &amp; encrypted</span>
+                <p className="mt-3 text-[11px] font-medium text-muted-foreground">
+                  Across all family profiles
                 </p>
               </>
             )}
@@ -308,13 +290,8 @@ function Dashboard() {
                 </span>
               )}
             </div>
-            <p className="text-meta mt-1">Quick access to individual records and histories.</p>
+            <p className="text-meta mt-1">Choose a profile to see its history.</p>
           </div>
-          <Button asChild variant="ghost" className="h-10 shrink-0 px-2 text-primary sm:px-3">
-            <Link to="/family/new">
-              <Plus className="mr-1 h-4 w-4" /> Add member
-            </Link>
-          </Button>
         </div>
 
         {members.isLoading ? (
@@ -433,57 +410,15 @@ function Dashboard() {
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <h2 className="text-section-title text-foreground">Recent prescriptions</h2>
-            <p className="text-meta mt-1">The latest records added to your family vault.</p>
+            <p className="text-meta mt-1">Most recently added.</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {membersInRecent.length > 1 && (
-              <div
-                role="group"
-                aria-label="Filter recent prescriptions by family member"
-                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedMemberId("all")}
-                  className={cn(
-                    "cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all",
-                    selectedMemberId === "all"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  All ({recent.length})
-                </button>
-                {membersInRecent.map((member) => {
-                  const memberRecentCount = recent.filter(
-                    (r) => r.family_member_id === member.id,
-                  ).length;
-                  const active = selectedMemberId === member.id;
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => setSelectedMemberId(member.id)}
-                      className={cn(
-                        "cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all",
-                        active
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "bg-muted text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {member.name} ({memberRecentCount})
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
             <Link
               to="/search"
               className="inline-flex min-h-9 shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline"
             >
-              View all <ArrowRight className="h-4 w-4" />
+              Search records <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -510,7 +445,7 @@ function Dashboard() {
           <EmptyState
             icon={FileHeart}
             title="No prescriptions yet"
-            description="Once you save a prescription it will appear here with the most recent first."
+                description="After you save a prescription, it will appear here."
             action={
               memberList.length === 1 && memberList[0] ? (
                 <Button asChild className="h-11 rounded-full px-5">
@@ -530,7 +465,7 @@ function Dashboard() {
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {visibleRecent.map((p) => (
+            {recent.map((p) => (
               <RecentPrescriptionCard
                 key={p.id}
                 prescription={p}

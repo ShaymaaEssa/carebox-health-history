@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Loader2, LogOut } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -94,11 +94,12 @@ function Settings() {
       </Button>
 
       <p className="text-meta mt-8">
-        Need to delete your account?{" "}
-        <a className="text-primary underline-offset-4 hover:underline" href="mailto:support@carebox.app">
-          Contact support
-        </a>{" "}
-        and we'll remove your data.
+        Need to delete your account? Contact email: [contact email to be added].
+      </p>
+      <p className="text-meta mt-2">
+        <Link to="/privacy" className="text-primary underline-offset-4 hover:underline">
+          Privacy
+        </Link>
       </p>
 
       <ConfirmDialog

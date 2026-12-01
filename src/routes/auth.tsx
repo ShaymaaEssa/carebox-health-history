@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
 import {
   ArrowRight,
@@ -43,6 +43,8 @@ export const Route = createFileRoute("/auth")({
         property: "og:description",
         content: "Sign in to CareBox to view your family's prescription history.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AuthPage,
@@ -208,7 +210,7 @@ function AuthPage() {
         </div>
 
         <p className="text-xs text-primary-foreground/65">
-          Private by design · Only you can see your records
+          Private by design · Your records are linked to your account
         </p>
       </div>
 
@@ -380,6 +382,19 @@ function AuthPage() {
             </CardContent>
           </Card>
 
+          {mode !== "forgot" && (
+            <p className="mx-auto max-w-md text-center text-xs leading-relaxed text-muted-foreground">
+              CareBox is a personal record-keeping tool, not a medical service, and it doesn’t give
+              medical advice. It’s a small independent project with no guarantees, so please try it
+              with sample data rather than sensitive real records. You can ask for your account and
+              data to be deleted at any time: <span className="font-medium text-foreground">[contact email to be added]</span>. See our{" "}
+              <Link to="/privacy" className="font-semibold text-primary underline-offset-4 hover:underline">
+                Privacy page
+              </Link>
+              .
+            </p>
+          )}
+
           <div className="flex items-start gap-3 rounded-[20px] border border-border/70 bg-secondary/50 p-4">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-card text-primary shadow-2xs">
               <ShieldCheck className="h-4 w-4" />
@@ -387,8 +402,7 @@ function AuthPage() {
             <div className="min-w-0">
               <p className="text-xs font-semibold text-foreground">Private by design</p>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                Protected by row-level access controls and private storage so only you can view your
-                family’s records.
+                Your records are linked to your account and aren’t visible to other CareBox users.
               </p>
             </div>
           </div>

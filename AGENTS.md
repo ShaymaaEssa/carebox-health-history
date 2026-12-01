@@ -16,6 +16,8 @@ Expose password-recovery auth events through the shared `AuthProvider` context i
 
 ## CareBox project rules (read before changing anything)
 
+- Keep public privacy and legal pages outside `_authenticated` so visitors can read them before signing in.
+
 - Stack: TanStack Start (file-based routes in src/routes), React,
   TypeScript, Tailwind/shadcn, Supabase. Package manager: bun.
 - The Supabase database is managed OUTSIDE this repo. Never create,
