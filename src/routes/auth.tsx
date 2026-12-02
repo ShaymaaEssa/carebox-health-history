@@ -387,7 +387,14 @@ function AuthPage() {
               CareBox is a personal record-keeping tool, not a medical service, and it doesn’t give
               medical advice. It’s a small independent project with no guarantees, so please try it
               with sample data rather than sensitive real records. You can ask for your account and
-              data to be deleted at any time: <span className="font-medium text-foreground">[contact email to be added]</span>. See our{" "}
+              data to be deleted at any time: {" "}
+              <a
+                href="mailto:careboxsupport@gmail.com"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                careboxsupport@gmail.com
+              </a>
+              . See our{" "}
               <Link to="/privacy" className="font-semibold text-primary underline-offset-4 hover:underline">
                 Privacy page
               </Link>

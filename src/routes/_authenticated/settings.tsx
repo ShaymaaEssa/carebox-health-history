@@ -94,7 +94,14 @@ function Settings() {
       </Button>
 
       <p className="text-meta mt-8">
-        Need to delete your account? Contact email: [contact email to be added].
+        Need to delete your account? Email{" "}
+        <a
+          className="text-primary underline-offset-4 hover:underline"
+          href="mailto:careboxsupport@gmail.com"
+        >
+          careboxsupport@gmail.com
+        </a>{" "}
+        and we’ll remove your data.
       </p>
       <p className="text-meta mt-2">
         <Link to="/privacy" className="text-primary underline-offset-4 hover:underline">

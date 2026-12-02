@@ -40,7 +40,7 @@ function PrivacyPage() {
         <header className="border-b border-border/70 pb-6">
           <p className="text-xs font-bold tracking-wider text-primary uppercase">CareBox</p>
           <h1 className="font-display mt-2 text-page-title text-foreground">Privacy</h1>
-          <p className="text-meta mt-2">Last updated: November 26, 2026</p>
+          <p className="text-meta mt-2">Last updated: December 2, 2026</p>
         </header>
 
         <article className="space-y-8 py-7 text-sm leading-7 text-muted-foreground">
@@ -132,8 +132,14 @@ function PrivacyPage() {
           <section>
             <h2 className="text-section-title text-foreground">Deleting your data</h2>
             <p className="mt-2">
-              Email <span className="font-medium text-foreground">[contact email to be added]</span> and
-              we will delete your account and everything stored in it.
+              Email{" "}
+              <a
+                href="mailto:careboxsupport@gmail.com"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                careboxsupport@gmail.com
+              </a>{" "}
+              and we will delete your account and everything stored in it.
             </p>
           </section>
 
@@ -144,7 +150,14 @@ function PrivacyPage() {
 
           <section>
             <h2 className="text-section-title text-foreground">Contact</h2>
-            <p className="mt-2">[contact email to be added]</p>
+            <p className="mt-2">
+              <a
+                href="mailto:careboxsupport@gmail.com"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                careboxsupport@gmail.com
+              </a>
+            </p>
           </section>
         </article>
 

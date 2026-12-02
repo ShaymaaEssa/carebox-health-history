@@ -18,16 +18,17 @@
 
 - [x] Adapt the mobile family shelf and web family grid to the Stitch references
 - [x] Refine dashboard greeting, summary counts, privacy note, and recent prescription section
-- [ ] Verify dashboard layout at phone and desktop widths
+- [ ] Verify dashboard layout at phone and desktop widths (requires an authenticated preview session)
 
 # Dashboard simplification
 
-- [ ] Make recent records easier to reach and family members easier to scan on mobile
-- [ ] Remove redundant dashboard controls and unverifiable security claims
-- [ ] Verify the updated dashboard at phone, tablet, and desktop widths
+- [x] Make recent records easier to reach and family members easier to scan on mobile
+- [x] Remove redundant dashboard controls and unverifiable security claims
+- [ ] Verify the updated dashboard at phone, tablet, and desktop widths (requires an authenticated preview session)
 
 # Public privacy page
 
-- [ ] Add a public `/privacy` page with the CareBox privacy text and app-specific analytics disclosures
-- [ ] Add the sign-in/sign-up disclaimer and Privacy links in the app shell and Account screen
-- [ ] Regenerate the route tree, verify the public page, and commit the generated route entry
+- [x] Add a public `/privacy` page with the CareBox privacy text and app-specific analytics disclosures
+- [x] Add the sign-in/sign-up disclaimer and Privacy links in the app shell and Account screen
+- [x] Add the supplied CareBox contact email to the privacy and deletion text
+- [x] Regenerate the route tree, verify the public page, and commit the generated route entry
