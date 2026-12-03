@@ -74,9 +74,14 @@ function PrivacyPage() {
           <section>
             <h2 className="text-section-title text-foreground">Who can see your data</h2>
             <p className="mt-2">
-              Your records are available to your signed-in account in CareBox; other users cannot
-              access them through the app. The person who runs CareBox can technically access the
-              database and file storage to maintain the service.
+              Within the app, only you can see your records. Other users cannot. The person who runs
+              CareBox can technically access the database and file storage for maintenance, security,
+              and abuse prevention. They will not open or read your prescriptions or uploaded files
+              except when needed to fix a problem you report, to process a deletion request, to
+              investigate suspected abuse or a security issue, or where the law requires it. Routine
+              maintenance, such as checking storage usage or keeping the service online, does not
+              involve reading your content. Our service providers (Supabase for the database and file
+              storage, and Vercel for hosting) process data to run the service under their own terms.
             </p>
           </section>
 

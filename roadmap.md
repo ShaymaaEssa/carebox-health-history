@@ -28,6 +28,7 @@
 
 # Public privacy page
 
+- [x] Replace the data-access wording with the user-approved statement
 - [x] Add a public `/privacy` page with the CareBox privacy text and app-specific analytics disclosures
 - [x] Add the sign-in/sign-up disclaimer and Privacy links in the app shell and Account screen
 - [x] Add the supplied CareBox contact email to the privacy and deletion text
