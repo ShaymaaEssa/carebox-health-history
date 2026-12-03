@@ -25,6 +25,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { deletePrescriptionWithFiles, isImage, signedUrl } from "@/lib/attachments";
 import { memberInitials, memberStyle } from "@/lib/member-style";
 import { attachmentsQuery, familyMemberQuery, prescriptionQuery } from "@/lib/queries";
@@ -55,6 +56,13 @@ function formatDate(value: string) {
   });
 }
 
+function formatDoctorName(name: string | null) {
+  const clean = name?.trim();
+  if (!clean) return "No doctor recorded";
+  if (/^(dr\.?\s|د\.?\s|د\/)/i.test(clean)) return clean;
+  return `Dr. ${clean}`;
+}
+
 function AttachmentThumbnail({
   attachment,
   active,
@@ -76,7 +84,7 @@ function AttachmentThumbnail({
       type="button"
       onClick={onSelect}
       className={cn(
-        "relative grid h-16 w-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[14px] border bg-muted transition-all",
+        "relative grid h-16 w-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[14px] border bg-surface transition-all",
         active
           ? "border-primary ring-2 ring-primary/30"
           : "border-border/80 opacity-80 hover:opacity-100",
@@ -124,8 +132,8 @@ function FeaturedAttachment({
 
   if (!isImage(attachment.mime_type)) {
     return (
-      <div className="flex aspect-[4/3] flex-col items-center justify-center gap-3 rounded-[16px] bg-secondary/45 p-6 text-center">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-card text-primary shadow-xs">
+      <div className="flex aspect-[4/3] flex-col items-center justify-center gap-3 rounded-[16px] border border-border/80 bg-surface p-6 text-center">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl border border-border/70 bg-card text-primary">
           <FileText className="h-7 w-7" />
         </span>
         <div className="max-w-xs space-y-1">
@@ -148,14 +156,14 @@ function FeaturedAttachment({
   }
 
   return (
-    <div className="group relative aspect-[4/3] overflow-hidden rounded-[16px] bg-muted">
+    <div className="group relative aspect-[4/3] overflow-hidden rounded-[16px] border border-border/80 bg-surface">
       {isLoading || !url ? (
         <Skeleton className="h-full w-full rounded-[16px]" />
       ) : (
         <button
           type="button"
           onClick={onOpenLightbox}
-          className="block h-full w-full cursor-zoom-in"
+          className="flex h-full w-full cursor-zoom-in items-center justify-center p-2 sm:p-3"
           aria-label="Open full-screen preview"
         >
           <img
@@ -163,7 +171,7 @@ function FeaturedAttachment({
             alt={attachment.original_file_name}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="animate-fade-in h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            className="animate-fade-in h-full w-full rounded-lg object-contain transition-transform duration-200 group-hover:scale-[1.01]"
           />
         </button>
       )}
@@ -172,16 +180,16 @@ function FeaturedAttachment({
         type="button"
         onClick={onOpenLightbox}
         aria-label="Zoom image"
-        className="absolute top-3 right-3 grid h-10 w-10 cursor-pointer place-items-center rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur-xs transition-transform hover:scale-105"
+        className="absolute top-3 right-3 grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-border/80 bg-card/90 text-foreground shadow-[var(--shadow-card)] backdrop-blur-xs transition-transform hover:scale-105"
       >
         <ZoomIn className="h-4 w-4" />
       </button>
 
       <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
-        <span className="truncate rounded-full bg-foreground/70 px-3 py-1 text-[11px] font-medium text-background backdrop-blur-xs">
+        <span className="truncate rounded-full bg-foreground/75 px-3 py-1 text-[11px] font-medium text-background backdrop-blur-xs">
           {attachment.original_file_name}
         </span>
-        <span className="shrink-0 rounded-full bg-foreground/70 px-2.5 py-1 text-[11px] font-semibold text-background tabular-nums backdrop-blur-xs">
+        <span className="shrink-0 rounded-full bg-foreground/75 px-2.5 py-1 text-[11px] font-semibold text-background tabular-nums backdrop-blur-xs">
           Page {index + 1} of {total}
         </span>
       </div>
@@ -313,308 +321,318 @@ function PrescriptionDetail() {
   const activeAttachment = attachmentList[selectedIdx] ?? attachmentList[0];
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      {/* Top navigation strip */}
-      <div className="flex items-center justify-between gap-3">
-        {memberId ? (
-          <Link
-            to="/family/$memberId"
-            params={{ memberId }}
-            className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          >
-            <ChevronLeft className="h-4 w-4" />{" "}
-            {member.data?.name ? `Back to ${member.data.name}` : "Back"}
-          </Link>
-        ) : (
-          <Link
-            to="/dashboard"
-            className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          >
-            <ChevronLeft className="h-4 w-4" /> Back
-          </Link>
-        )}
-
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            asChild
-            variant="outline"
-            size="icon"
-            className="h-10 w-10 rounded-full bg-card shadow-2xs"
-          >
+    <TooltipProvider delayDuration={200}>
+      <div className="space-y-6 sm:space-y-8">
+        {/* Top navigation & single action header */}
+        <div className="flex items-center justify-between gap-3">
+          {memberId ? (
             <Link
-              to="/prescriptions/$prescriptionId/edit"
-              params={{ prescriptionId }}
-              aria-label="Edit prescription"
+              to="/family/$memberId"
+              params={{ memberId }}
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
-              <Pencil className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" />{" "}
+              <span className="capitalize">
+                {member.data?.name ? `Back to ${member.data.name}` : "Back"}
+              </span>
             </Link>
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-10 w-10 rounded-full bg-card text-destructive shadow-2xs hover:bg-destructive/10 hover:text-destructive"
-            aria-label="Delete prescription"
-            onClick={() => setConfirmOpen(true)}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+          ) : (
+            <Link
+              to="/dashboard"
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <ChevronLeft className="h-4 w-4" /> Back
+            </Link>
+          )}
 
-      {/* Main 2-column content */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
-        {/* Attachments gallery */}
-        <section className="space-y-4">
-          {attachments.isLoading ? (
-            <div className="rounded-[20px] border border-border/80 bg-card p-3 shadow-[var(--shadow-card)]">
-              <Skeleton className="aspect-[4/3] w-full rounded-[16px]" />
-              <div className="mt-3 flex gap-2">
-                <Skeleton className="h-16 w-16 rounded-[14px]" />
-                <Skeleton className="h-16 w-16 rounded-[14px]" />
-              </div>
-            </div>
-          ) : attachmentList.length === 0 ? (
-            <EmptyState
-              icon={ImageOff}
-              title="No files attached"
-              description="Add a photo or PDF of this prescription so you always have it to hand."
-              action={
-                <Button asChild className="h-11 rounded-full px-5">
-                  <Link to="/prescriptions/$prescriptionId/edit" params={{ prescriptionId }}>
-                    <Plus className="mr-1.5 h-4 w-4" /> Add attachments
+          <div className="flex shrink-0 items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="icon"
+                  className="h-10 w-10 rounded-full border-border/80 bg-card shadow-[var(--shadow-card)]"
+                >
+                  <Link
+                    to="/prescriptions/$prescriptionId/edit"
+                    params={{ prescriptionId }}
+                    aria-label="Edit prescription"
+                  >
+                    <Pencil className="h-4 w-4" />
                   </Link>
                 </Button>
-              }
-            />
-          ) : (
-            <div className="rounded-[20px] border border-border/80 bg-card p-3.5 shadow-[var(--shadow-card)] sm:p-4">
-              {activeAttachment && (
-                <FeaturedAttachment
-                  attachment={activeAttachment}
-                  index={Math.min(selectedIdx, attachmentList.length - 1)}
-                  total={attachmentList.length}
-                  onOpenLightbox={() => {
-                    const idx = images.findIndex((i) => i.id === activeAttachment.id);
-                    if (idx >= 0) setLightboxIndex(idx);
-                  }}
-                />
-              )}
+              </TooltipTrigger>
+              <TooltipContent>Edit prescription</TooltipContent>
+            </Tooltip>
 
-              {attachmentList.length > 1 && (
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                    {attachmentList.map((attachment, idx) => (
-                      <AttachmentThumbnail
-                        key={attachment.id}
-                        attachment={attachment}
-                        active={idx === selectedIdx}
-                        onSelect={() => setSelectedIdx(idx)}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label="Previous attachment"
-                      onClick={() =>
-                        setSelectedIdx(
-                          (selectedIdx - 1 + attachmentList.length) % attachmentList.length,
-                        )
-                      }
-                      className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors hover:bg-secondary"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Next attachment"
-                      onClick={() => setSelectedIdx((selectedIdx + 1) % attachmentList.length)}
-                      className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors hover:bg-secondary"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-10 w-10 cursor-pointer rounded-full border-border/80 bg-card text-destructive shadow-[var(--shadow-card)] hover:bg-destructive/10 hover:text-destructive"
+                  aria-label="Delete prescription"
+                  onClick={() => setConfirmOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Delete prescription</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+
+        {/* Main 2-column content */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
+          {/* Studio Document Viewer (Left Column) */}
+          <section className="space-y-4">
+            {attachments.isLoading ? (
+              <div className="surface-card p-3.5 sm:p-4">
+                <Skeleton className="aspect-[4/3] w-full rounded-[16px]" />
+                <div className="mt-3 flex gap-2">
+                  <Skeleton className="h-16 w-16 rounded-[14px]" />
+                  <Skeleton className="h-16 w-16 rounded-[14px]" />
                 </div>
-              )}
-            </div>
-          )}
-        </section>
+              </div>
+            ) : attachmentList.length === 0 ? (
+              <EmptyState
+                icon={ImageOff}
+                title="No files attached"
+                description="Add a photo or PDF of this prescription so you always have it to hand."
+                action={
+                  <Button asChild className="h-11 rounded-full px-5">
+                    <Link to="/prescriptions/$prescriptionId/edit" params={{ prescriptionId }}>
+                      <Plus className="mr-1.5 h-4 w-4" /> Add attachments
+                    </Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="surface-card p-3.5 sm:p-4">
+                {activeAttachment && (
+                  <FeaturedAttachment
+                    attachment={activeAttachment}
+                    index={Math.min(selectedIdx, attachmentList.length - 1)}
+                    total={attachmentList.length}
+                    onOpenLightbox={() => {
+                      const idx = images.findIndex((i) => i.id === activeAttachment.id);
+                      if (idx >= 0) setLightboxIndex(idx);
+                    }}
+                  />
+                )}
 
-        {/* Doctor, Visit & Clinical Details */}
-        <div className="space-y-4">
-          {prescription.isLoading ? (
-            <div className="space-y-4">
-              <Skeleton className="h-48 rounded-[20px]" />
-              <Skeleton className="h-40 rounded-[20px]" />
-            </div>
-          ) : (
-            prescription.data && (
-              <>
-                <section className="rounded-[20px] border border-border/80 bg-card p-5 shadow-[var(--shadow-card)] sm:p-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3.5">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-secondary text-primary">
-                        <Stethoscope className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0 space-y-1">
-                        <h1 className="font-display text-xl font-semibold text-foreground sm:text-2xl">
-                          {prescription.data.doctor_name || "No doctor recorded"}
-                        </h1>
-                        {prescription.data.specialty && (
-                          <span className="inline-flex rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary">
-                            {prescription.data.specialty}
-                          </span>
-                        )}
-                      </div>
+                {attachmentList.length > 1 && (
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 overflow-x-auto p-0.5">
+                      {attachmentList.map((attachment, idx) => (
+                        <AttachmentThumbnail
+                          key={attachment.id}
+                          attachment={attachment}
+                          active={idx === selectedIdx}
+                          onSelect={() => setSelectedIdx(idx)}
+                        />
+                      ))}
                     </div>
-
-                    {member.data && memberId && (
-                      <Link
-                        to="/family/$memberId"
-                        params={{ memberId }}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Previous attachment"
+                        onClick={() =>
+                          setSelectedIdx(
+                            (selectedIdx - 1 + attachmentList.length) % attachmentList.length,
+                          )
+                        }
+                        className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-border/80 bg-surface text-foreground transition-colors hover:bg-secondary"
                       >
-                        <span
-                          className={cn(
-                            "grid h-5 w-5 place-items-center rounded-full text-[10px] font-bold",
-                            memberStyle(memberId).avatar,
-                          )}
-                        >
-                          {memberInitials(member.data.name) || <User className="h-3 w-3" />}
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next attachment"
+                        onClick={() => setSelectedIdx((selectedIdx + 1) % attachmentList.length)}
+                        className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-border/80 bg-surface text-foreground transition-colors hover:bg-secondary"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Structured Clinical Card (Right Column) */}
+          <div className="space-y-4">
+            {prescription.isLoading ? (
+              <div className="space-y-4">
+                <Skeleton className="h-48 rounded-[20px]" />
+                <Skeleton className="h-40 rounded-[20px]" />
+              </div>
+            ) : (
+              prescription.data && (
+                <>
+                  <section className="surface-card p-5 sm:p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3.5">
+                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border/70 bg-secondary text-primary">
+                          <Stethoscope className="h-5 w-5" />
                         </span>
-                        <span>{member.data.name}</span>
-                      </Link>
-                    )}
-                  </div>
+                        <div className="min-w-0 space-y-1.5">
+                          <h1
+                            dir="auto"
+                            className="font-sans text-xl font-semibold tracking-tight text-foreground sm:text-[22px]"
+                          >
+                            {formatDoctorName(prescription.data.doctor_name)}
+                          </h1>
+                          {prescription.data.specialty && (
+                            <span
+                              dir="auto"
+                              className="bilingual-badge border border-border/60 bg-secondary text-primary"
+                            >
+                              {prescription.data.specialty}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 pt-4 text-xs font-medium text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <Calendar className="h-3.5 w-3.5 text-primary" />
-                      {formatDate(prescription.data.prescription_date)}
-                    </span>
-                    {member.data?.relationship && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <User className="h-3.5 w-3.5 text-primary" />
-                        {member.data.relationship}
+                      {member.data && memberId && (
+                        <Link
+                          to="/family/$memberId"
+                          params={{ memberId }}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-surface px-2.5 py-1 text-xs font-semibold text-foreground capitalize transition-colors hover:border-primary/35 hover:bg-secondary"
+                        >
+                          <span
+                            className={cn(
+                              "grid h-5 w-5 place-items-center rounded-full text-[10px] font-semibold",
+                              memberStyle(memberId).avatar,
+                            )}
+                          >
+                            {memberInitials(member.data.name) || <User className="h-3 w-3" />}
+                          </span>
+                          <span>{member.data.name}</span>
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/70 pt-4 text-xs font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 tabular-nums">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        {formatDate(prescription.data.prescription_date)}
                       </span>
-                    )}
-                  </div>
-
-                  {prescription.data.notes && (
-                    <div className="mt-4 rounded-2xl bg-secondary/45 p-4">
-                      <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                        Prescription notes
-                      </p>
-                      <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-                        {prescription.data.notes}
-                      </p>
-                    </div>
-                  )}
-                </section>
-
-                {(prescription.data.weight_kg != null ||
-                  prescription.data.height_cm != null ||
-                  prescription.data.symptoms ||
-                  prescription.data.doctor_instructions) && (
-                  <section className="space-y-4 rounded-[20px] border border-border/80 bg-card p-5 shadow-[var(--shadow-card)] sm:p-6">
-                    <div className="flex items-center gap-2">
-                      <Activity className="h-4 w-4 text-primary" />
-                      <h2 className="font-display text-lg font-semibold text-foreground">
-                        Consultation &amp; vitals
-                      </h2>
+                      {member.data?.relationship && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <User className="h-3.5 w-3.5 text-primary" />
+                          {member.data.relationship}
+                        </span>
+                      )}
                     </div>
 
-                    {(prescription.data.weight_kg != null ||
-                      prescription.data.height_cm != null) && (
-                      <div className="grid grid-cols-2 gap-3">
-                        {prescription.data.weight_kg != null && (
-                          <div className="rounded-2xl bg-muted/55 p-3.5">
-                            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                              <Scale className="h-3.5 w-3.5 text-primary" /> Weight
-                            </p>
-                            <p className="font-display mt-1 text-lg font-semibold text-foreground tabular-nums">
-                              {prescription.data.weight_kg} kg
-                            </p>
-                          </div>
-                        )}
-                        {prescription.data.height_cm != null && (
-                          <div className="rounded-2xl bg-muted/55 p-3.5">
-                            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                              <Ruler className="h-3.5 w-3.5 text-primary" /> Height
-                            </p>
-                            <p className="font-display mt-1 text-lg font-semibold text-foreground tabular-nums">
-                              {prescription.data.height_cm} cm
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {prescription.data.symptoms && (
-                      <div className="rounded-2xl bg-muted/55 p-4">
-                        <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                          Symptoms noted
+                    {prescription.data.notes && (
+                      <div className="mt-4 rounded-2xl border border-border/70 bg-surface p-4">
+                        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                          Prescription notes
                         </p>
-                        <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-                          {prescription.data.symptoms}
-                        </p>
-                      </div>
-                    )}
-
-                    {prescription.data.doctor_instructions && (
-                      <div className="rounded-2xl bg-secondary/45 p-4">
-                        <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                          What the doctor said
-                        </p>
-                        <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-                          {prescription.data.doctor_instructions}
+                        <p
+                          dir="auto"
+                          className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground"
+                        >
+                          {prescription.data.notes}
                         </p>
                       </div>
                     )}
                   </section>
-                )}
 
-                <div className="flex flex-wrap gap-2.5">
-                  <Button
-                    asChild
-                    variant="secondary"
-                    className="h-11 flex-1 rounded-full font-semibold text-primary"
-                  >
-                    <Link to="/prescriptions/$prescriptionId/edit" params={{ prescriptionId }}>
-                      <Pencil className="mr-1.5 h-4 w-4" /> Edit prescription
-                    </Link>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setConfirmOpen(true)}
-                    className="h-11 cursor-pointer rounded-full px-5 font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="mr-1.5 h-4 w-4" /> Delete
-                  </Button>
-                </div>
-              </>
-            )
-          )}
+                  {(prescription.data.weight_kg != null ||
+                    prescription.data.height_cm != null ||
+                    prescription.data.symptoms ||
+                    prescription.data.doctor_instructions) && (
+                    <section className="surface-card space-y-4 p-5 sm:p-6">
+                      <div className="flex items-center gap-2">
+                        <Activity className="h-4 w-4 text-primary" />
+                        <h2 className="text-section-title text-foreground">
+                          Consultation &amp; vitals
+                        </h2>
+                      </div>
+
+                      {(prescription.data.weight_kg != null ||
+                        prescription.data.height_cm != null) && (
+                        <div className="grid grid-cols-2 gap-3">
+                          {prescription.data.weight_kg != null && (
+                            <div className="rounded-2xl border border-border/70 bg-surface p-3.5">
+                              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                                <Scale className="h-3.5 w-3.5 text-primary" /> Weight
+                              </p>
+                              <p className="mt-1 font-sans text-lg font-semibold tracking-tight text-foreground tabular-nums">
+                                {prescription.data.weight_kg} kg
+                              </p>
+                            </div>
+                          )}
+                          {prescription.data.height_cm != null && (
+                            <div className="rounded-2xl border border-border/70 bg-surface p-3.5">
+                              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                                <Ruler className="h-3.5 w-3.5 text-primary" /> Height
+                              </p>
+                              <p className="mt-1 font-sans text-lg font-semibold tracking-tight text-foreground tabular-nums">
+                                {prescription.data.height_cm} cm
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {prescription.data.symptoms && (
+                        <div className="rounded-2xl border border-border/70 bg-surface p-4">
+                          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                            Symptoms noted
+                          </p>
+                          <p
+                            dir="auto"
+                            className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground"
+                          >
+                            {prescription.data.symptoms}
+                          </p>
+                        </div>
+                      )}
+
+                      {prescription.data.doctor_instructions && (
+                        <div className="rounded-2xl border border-border/70 bg-secondary/45 p-4">
+                          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                            What the doctor said
+                          </p>
+                          <p
+                            dir="auto"
+                            className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground"
+                          >
+                            {prescription.data.doctor_instructions}
+                          </p>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </>
+              )
+            )}
+          </div>
         </div>
-      </div>
 
-      {lightboxIndex !== null && lightboxIndex >= 0 && (
-        <Lightbox
-          attachments={images}
-          index={lightboxIndex}
-          onClose={() => setLightboxIndex(null)}
-          onIndexChange={setLightboxIndex}
+        {lightboxIndex !== null && lightboxIndex >= 0 && (
+          <Lightbox
+            attachments={images}
+            index={lightboxIndex}
+            onClose={() => setLightboxIndex(null)}
+            onIndexChange={setLightboxIndex}
+          />
+        )}
+
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="Delete this prescription?"
+          description="Its attached photos and PDFs will be permanently removed too. This can't be undone."
+          onConfirm={handleDelete}
         />
-      )}
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Delete this prescription?"
-        description="Its attached photos and PDFs will be permanently removed too. This can't be undone."
-        onConfirm={handleDelete}
-      />
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
