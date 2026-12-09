@@ -13,7 +13,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -22,7 +22,13 @@ import { PrescriptionFields } from "@/components/prescription-fields";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
-import { uploadAttachment, validateFile } from "@/lib/attachments";
+import {
+  isImage,
+  prepareFile,
+  uploadPreparedAttachment,
+  validateFile,
+  type PreparedAttachment,
+} from "@/lib/attachments";
 import { useAuth } from "@/lib/auth";
 import { memberInitials, memberStyle } from "@/lib/member-style";
 import {
@@ -69,37 +75,119 @@ function NewPrescription() {
   const [symptoms, setSymptoms] = useState("");
   const [doctorInstructions, setDoctorInstructions] = useState("");
   const [optionalErrors, setOptionalErrors] = useState<PrescriptionDetailsErrors>({});
-  const [files, setFiles] = useState<File[]>([]);
+  type StagedFile = {
+    id: string;
+    prepared: PreparedAttachment;
+    previewUrl: string | null;
+  };
+
+  const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [prepareProgress, setPrepareProgress] = useState<{ current: number; total: number } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stagedFilesRef = useRef<StagedFile[]>([]);
+  const preparingRef = useRef(false);
+  const unmountedRef = useRef(false);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      for (const item of stagedFilesRef.current) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
 
   const memberList = members.data ?? [];
   const activeMember = memberList.find((m) => m.id === memberId) ?? null;
-  const full = files.length >= MAX_ATTACHMENTS;
+  const full = stagedFiles.length >= MAX_ATTACHMENTS;
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    setError(null);
-    const remaining = MAX_ATTACHMENTS - files.length;
-    const accepted: File[] = [];
-    for (const file of Array.from(list).slice(0, remaining)) {
-      const invalid = validateFile(file);
-      if (invalid) {
-        setError(invalid);
-        toast.error(invalid);
-      } else accepted.push(file);
+  function removeStagedFile(id: string) {
+    const target = stagedFilesRef.current.find((item) => item.id === id);
+    if (target?.previewUrl) {
+      URL.revokeObjectURL(target.previewUrl);
     }
-    if (list.length > remaining) {
+    const next = stagedFilesRef.current.filter((item) => item.id !== id);
+    stagedFilesRef.current = next;
+    setStagedFiles(next);
+  }
+
+  async function addFiles(list: FileList | null) {
+    if (!list?.length || preparingRef.current || busy) return;
+    const selected = Array.from(list);
+    setError(null);
+    const remaining = MAX_ATTACHMENTS - stagedFilesRef.current.length;
+    const chosen = selected.slice(0, remaining);
+    if (selected.length > remaining) {
       const message = "You've reached the 4-attachment limit for this prescription.";
       setError(message);
       toast.error(message);
     }
-    setFiles((prev) => [...prev, ...accepted]);
+    if (chosen.length === 0) return;
+
+    preparingRef.current = true;
+    setPreparing(true);
+
+    try {
+      for (let i = 0; i < chosen.length; i += 1) {
+        if (unmountedRef.current) break;
+        const file = chosen[i];
+        if (!file) continue;
+        setPrepareProgress({ current: i + 1, total: chosen.length });
+
+        const invalid = validateFile(file);
+        if (invalid) {
+          setError(invalid);
+          toast.error(invalid);
+          continue;
+        }
+
+        // Decode and compress strictly one file at a time before moving to the next.
+        const result = await prepareFile(file);
+        if (unmountedRef.current) break;
+        if (result.error !== undefined || result.prepared === undefined) {
+          const message = result.error ?? "We couldn't prepare this file. Please try again.";
+          setError(message);
+          toast.error(message);
+          continue;
+        }
+
+        const prepared = result.prepared;
+        // Make thumbnails only from the compressed blob, never from the original full-size file.
+        const previewUrl =
+          isImage(prepared.mimeType) && !prepared.usedOriginal
+            ? URL.createObjectURL(prepared.blob)
+            : null;
+
+        if (unmountedRef.current) {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          break;
+        }
+
+        const stagedItem: StagedFile = {
+          id: crypto.randomUUID(),
+          prepared,
+          previewUrl,
+        };
+        stagedFilesRef.current = [...stagedFilesRef.current, stagedItem];
+        setStagedFiles(stagedFilesRef.current);
+      }
+    } finally {
+      preparingRef.current = false;
+      if (!unmountedRef.current) {
+        setPreparing(false);
+        setPrepareProgress(null);
+      }
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!user || !memberId) return;
+    if (!user || !memberId || preparing) return;
     const details = validatePrescriptionDetails({
       weight_kg: weightKg,
       height_cm: heightCm,
@@ -139,12 +227,13 @@ function NewPrescription() {
     }
 
     const prescriptionId = data.id as string;
+    const filesToUpload = stagedFilesRef.current;
     let uploadIssue: string | null = null;
-    for (const file of files) {
-      const { error: uploadError } = await uploadAttachment({
+    for (const item of filesToUpload) {
+      const { error: uploadError } = await uploadPreparedAttachment({
         userId: user.id,
         prescriptionId,
-        file,
+        prepared: item.prepared,
       });
       if (uploadError) uploadIssue = uploadError;
     }
@@ -155,12 +244,14 @@ function NewPrescription() {
       toast.error(uploadIssue);
       toast.success("Prescription saved");
     } else {
-      toast.success(files.length ? "Prescription saved with attachments" : "Prescription saved");
+      toast.success(
+        filesToUpload.length ? "Prescription saved with attachments" : "Prescription saved",
+      );
     }
     navigate({ to: "/prescriptions/$prescriptionId", params: { prescriptionId }, replace: true });
   }
 
-  const remainingSlots = Math.max(0, MAX_ATTACHMENTS - files.length);
+  const remainingSlots = Math.max(0, MAX_ATTACHMENTS - stagedFiles.length);
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -326,16 +417,18 @@ function NewPrescription() {
               <Button
                 type="submit"
                 className="h-12 min-w-56 cursor-pointer rounded-full px-6 font-semibold shadow-[0_6px_18px_-4px_rgba(13,94,79,0.28)]"
-                disabled={busy}
+                disabled={busy || preparing}
               >
-                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {(busy || preparing) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {busy
-                  ? files.length
+                  ? stagedFiles.length
                     ? "Uploading…"
                     : "Saving…"
-                  : activeMember
-                    ? `Save to ${activeMember.name}'s vault`
-                    : "Save prescription"}
+                  : preparing
+                    ? "Optimizing…"
+                    : activeMember
+                      ? `Save to ${activeMember.name}'s vault`
+                      : "Save prescription"}
               </Button>
               <Button asChild type="button" variant="ghost" className="h-12 rounded-full px-5">
                 <Link to="/family/$memberId" params={{ memberId }}>
@@ -356,40 +449,51 @@ function NewPrescription() {
                   </h2>
                 </div>
                 <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                  {files.length} of {MAX_ATTACHMENTS}
+                  {stagedFiles.length} of {MAX_ATTACHMENTS}
                 </span>
               </div>
               <p className="text-meta mt-1">Snap handwritten scripts, pharmacy labels, or PDFs.</p>
 
               <div className="mt-4 grid grid-cols-2 gap-3">
-                {files.map((file, index) => (
+                {stagedFiles.map((item) => (
                   <div
-                    key={`${file.name}-${index}`}
+                    key={item.id}
                     className="relative flex aspect-square items-center justify-center overflow-hidden rounded-[16px] border border-border/80 bg-muted shadow-2xs"
                   >
-                    {file.type === "application/pdf" ? (
+                    {item.prepared.mimeType === "application/pdf" ? (
                       <div className="flex flex-col items-center gap-1.5 px-2 text-center text-muted-foreground">
                         <span className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-primary">
                           <FileText className="h-5 w-5" />
                         </span>
                         <span className="max-w-full truncate text-[11px] font-semibold text-foreground">
-                          {file.name}
+                          {item.prepared.originalFileName}
                         </span>
                         <span className="text-[10px] font-semibold uppercase">PDF</span>
                       </div>
-                    ) : (
+                    ) : item.previewUrl ? (
                       <img
-                        src={URL.createObjectURL(file)}
-                        alt={file.name}
+                        src={item.previewUrl}
+                        alt={item.prepared.originalFileName}
                         loading="lazy"
                         className="h-full w-full object-cover"
                       />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1.5 px-2 text-center text-muted-foreground">
+                        <span className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-primary">
+                          <FileText className="h-5 w-5" />
+                        </span>
+                        <span className="max-w-full truncate text-[11px] font-semibold text-foreground">
+                          {item.prepared.originalFileName}
+                        </span>
+                        <span className="text-[10px] font-semibold uppercase">Image</span>
+                      </div>
                     )}
                     <button
                       type="button"
                       aria-label="Remove file"
-                      onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
-                      className="absolute top-2 right-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground shadow-xs transition-transform hover:scale-105"
+                      disabled={busy || preparing}
+                      onClick={() => removeStagedFile(item.id)}
+                      className="absolute top-2 right-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground shadow-xs transition-transform hover:scale-105 disabled:opacity-60"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -399,23 +503,43 @@ function NewPrescription() {
                 {Array.from({ length: remainingSlots }).map((_, slotIndex) => (
                   <label
                     key={`slot-${slotIndex}`}
-                    className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-[16px] border border-dashed border-border bg-secondary/35 p-3 text-center transition-colors hover:border-primary hover:bg-secondary/65"
+                    className={cn(
+                      "flex aspect-square flex-col items-center justify-center gap-2 rounded-[16px] border border-dashed border-border bg-secondary/35 p-3 text-center transition-colors",
+                      busy || preparing
+                        ? "cursor-not-allowed opacity-60"
+                        : "cursor-pointer hover:border-primary hover:bg-secondary/65",
+                    )}
                   >
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-card text-primary shadow-2xs">
-                      <Plus className="h-5 w-5" />
-                    </span>
-                    <span className="text-xs font-semibold text-foreground">Add photo or PDF</span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
-                      Slot {files.length + slotIndex + 1}
-                    </span>
+                    {preparing && slotIndex === 0 ? (
+                      <>
+                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                        <span className="text-xs font-semibold text-foreground">
+                          {prepareProgress && prepareProgress.total > 1
+                            ? `Optimizing ${prepareProgress.current} of ${prepareProgress.total}…`
+                            : "Optimizing…"}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="grid h-10 w-10 place-items-center rounded-full bg-card text-primary shadow-2xs">
+                          <Plus className="h-5 w-5" />
+                        </span>
+                        <span className="text-xs font-semibold text-foreground">
+                          Add photo or PDF
+                        </span>
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          Slot {stagedFiles.length + slotIndex + 1}
+                        </span>
+                      </>
+                    )}
                     <input
                       type="file"
                       multiple
                       accept="image/jpeg,image/png,image/webp,application/pdf"
                       className="hidden"
-                      disabled={busy}
+                      disabled={busy || preparing}
                       onChange={(e) => {
-                        addFiles(e.target.files);
+                        void addFiles(e.target.files);
                         e.target.value = "";
                       }}
                     />
@@ -452,16 +576,18 @@ function NewPrescription() {
             <Button
               type="submit"
               className="h-12 w-full cursor-pointer rounded-full font-semibold shadow-[0_6px_18px_-4px_rgba(13,94,79,0.28)]"
-              disabled={busy}
+              disabled={busy || preparing}
             >
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {(busy || preparing) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {busy
-                ? files.length
+                ? stagedFiles.length
                   ? "Uploading…"
                   : "Saving…"
-                : activeMember
-                  ? `Save to ${activeMember.name}'s vault`
-                  : "Save prescription"}
+                : preparing
+                  ? "Optimizing…"
+                  : activeMember
+                    ? `Save to ${activeMember.name}'s vault`
+                    : "Save prescription"}
             </Button>
           </div>
         </form>
