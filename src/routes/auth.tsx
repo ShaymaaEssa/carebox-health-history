@@ -17,12 +17,19 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyMessage } from "@/lib/errors";
+import {
+  CAPTCHA_ERROR_MESSAGE,
+  getTurnstileSiteKey,
+  isCaptchaError,
+  isSubmitBlockedByCaptcha,
+} from "@/lib/turnstile";
 
 const searchSchema = z.object({
   reason: fallback(z.string(), "").default(""),
@@ -53,6 +60,7 @@ export const Route = createFileRoute("/auth")({
 type Mode = "signin" | "signup" | "forgot";
 
 function friendlyAuthMessage(error: unknown) {
+  if (isCaptchaError(error)) return CAPTCHA_ERROR_MESSAGE;
   const raw = error instanceof Error ? error.message.toLowerCase() : "";
   if (raw.includes("invalid login credentials")) return "That email and password don't match.";
   if (raw.includes("already registered"))
@@ -93,12 +101,32 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
+  const turnstileSiteKey = getTurnstileSiteKey();
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     reason === "expired" ? "Your session expired — please sign in again to continue." : null,
   );
+  const submitBlockedByCaptcha = isSubmitBlockedByCaptcha({
+    siteKey: turnstileSiteKey,
+    captchaToken,
+  });
+
+  function resetCaptcha() {
+    if (!turnstileSiteKey) return;
+    setCaptchaToken(null);
+    setCaptchaResetKey((prev) => prev + 1);
+  }
+
+  function switchMode(nextMode: Mode) {
+    setMessage(null);
+    setErrorMessage(null);
+    setCaptchaToken(null);
+    setMode(nextMode);
+  }
 
   useEffect(() => {
     if (reason !== "expired" && requestedMode !== "forgot") {
@@ -110,6 +138,13 @@ function AuthPage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (submitBlockedByCaptcha) {
+      setErrorMessage(CAPTCHA_ERROR_MESSAGE);
+      toast.error(CAPTCHA_ERROR_MESSAGE);
+      return;
+    }
+
+    const activeCaptchaToken = captchaToken;
     setMessage(null);
     setErrorMessage(null);
     setBusy(true);
@@ -119,6 +154,7 @@ function AuthPage() {
         if (!origin) throw new Error("Please try again in your browser.");
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${origin}/reset-password`,
+          ...(activeCaptchaToken ? { captchaToken: activeCaptchaToken } : {}),
         });
         if (error) throw error;
         setMessage("Check your inbox for a password reset link.");
@@ -130,6 +166,7 @@ function AuthPage() {
           options: {
             emailRedirectTo: window.location.origin,
             data: { full_name: fullName },
+            ...(activeCaptchaToken ? { captchaToken: activeCaptchaToken } : {}),
           },
         });
         if (error) throw error;
@@ -141,7 +178,11 @@ function AuthPage() {
           toast.success("Confirmation email sent");
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          ...(activeCaptchaToken ? { options: { captchaToken: activeCaptchaToken } } : {}),
+        });
         if (error) throw error;
         toast.success("Welcome back");
         navigate({ to: "/dashboard", replace: true });
@@ -152,6 +193,7 @@ function AuthPage() {
       toast.error(friendly);
     } finally {
       setBusy(false);
+      resetCaptcha();
     }
   }
 
@@ -308,11 +350,7 @@ function AuthPage() {
                         <button
                           type="button"
                           className="cursor-pointer text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                          onClick={() => {
-                            setMessage(null);
-                            setErrorMessage(null);
-                            setMode("forgot");
-                          }}
+                          onClick={() => switchMode("forgot")}
                         >
                           Forgot password?
                         </button>
@@ -348,6 +386,25 @@ function AuthPage() {
                   </div>
                 )}
 
+                {turnstileSiteKey && (
+                  <TurnstileWidget
+                    key={mode}
+                    siteKey={turnstileSiteKey}
+                    action={mode}
+                    resetSignal={captchaResetKey}
+                    onToken={(token) => {
+                      setCaptchaToken(token);
+                      if (token) {
+                        setErrorMessage((prev) => (prev === CAPTCHA_ERROR_MESSAGE ? null : prev));
+                      }
+                    }}
+                    onError={() => {
+                      setCaptchaToken(null);
+                      setErrorMessage(CAPTCHA_ERROR_MESSAGE);
+                    }}
+                  />
+                )}
+
                 {message && (
                   <p className="rounded-xl bg-secondary px-3.5 py-2.5 text-sm text-secondary-foreground">
                     {message}
@@ -362,7 +419,7 @@ function AuthPage() {
                 <Button
                   type="submit"
                   className="h-12 w-full cursor-pointer rounded-xl font-semibold shadow-[0_6px_18px_-4px_rgba(13,94,79,0.28)]"
-                  disabled={busy}
+                  disabled={busy || submitBlockedByCaptcha}
                 >
                   {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {busy
@@ -422,11 +479,7 @@ function AuthPage() {
                   type="button"
                   variant="secondary"
                   className="h-10 cursor-pointer rounded-full px-5 font-semibold text-primary"
-                  onClick={() => {
-                    setMessage(null);
-                    setErrorMessage(null);
-                    setMode("signup");
-                  }}
+                  onClick={() => switchMode("signup")}
                 >
                   Create family vault
                 </Button>
@@ -435,11 +488,7 @@ function AuthPage() {
               <button
                 type="button"
                 className="min-h-10 cursor-pointer font-semibold text-primary underline-offset-4 hover:underline"
-                onClick={() => {
-                  setMessage(null);
-                  setErrorMessage(null);
-                  setMode("signin");
-                }}
+                onClick={() => switchMode("signin")}
               >
                 Back to sign in
               </button>

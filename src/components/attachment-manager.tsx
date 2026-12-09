@@ -11,7 +11,7 @@ import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from "@d
 import { CSS } from "@dnd-kit/utilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, GripVertical, Loader2, Paperclip, Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -111,49 +111,83 @@ export function AttachmentManager({
   const [items, setItems] = useState<Attachment[] | null>(null);
   const list = items ?? attachments;
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<Attachment | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(false);
+  const unmountedRef = useRef(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
   );
 
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
   const full = list.length >= MAX_ATTACHMENTS;
 
   async function handleFiles(files: FileList | null) {
-    if (!files?.length) return;
+    if (!files?.length || busyRef.current) return;
+    const selected = Array.from(files);
+    if (inputRef.current) inputRef.current.value = "";
+
     setError(null);
     const remaining = MAX_ATTACHMENTS - list.length;
-    const chosen = Array.from(files).slice(0, remaining);
-    if (files.length > remaining) {
+    const chosen = selected.slice(0, remaining);
+    if (selected.length > remaining) {
       setError("You've reached the 4-attachment limit for this prescription.");
     }
+    if (chosen.length === 0) return;
+
+    busyRef.current = true;
     setBusy(true);
     let uploaded = 0;
-    for (const file of chosen) {
-      const invalid = validateFile(file);
-      if (invalid) {
-        setError(invalid);
-        toast.error(invalid);
-        continue;
+
+    try {
+      for (let i = 0; i < chosen.length; i += 1) {
+        if (unmountedRef.current) break;
+        const file = chosen[i];
+        if (!file) continue;
+        setUploadProgress({ current: i + 1, total: chosen.length });
+
+        const invalid = validateFile(file);
+        if (invalid) {
+          setError(invalid);
+          toast.error(invalid);
+          continue;
+        }
+        // Strictly finish decoding, compressing, and uploading one file before starting the next.
+        const { error: uploadError } = await uploadAttachment({ userId, prescriptionId, file });
+        if (unmountedRef.current) break;
+        if (uploadError) {
+          setError(uploadError);
+          toast.error(uploadError);
+        } else {
+          uploaded += 1;
+        }
       }
-      const { error: uploadError } = await uploadAttachment({ userId, prescriptionId, file });
-      if (uploadError) {
-        setError(uploadError);
-        toast.error(uploadError);
-      } else {
-        uploaded += 1;
+    } finally {
+      busyRef.current = false;
+      if (!unmountedRef.current) {
+        setBusy(false);
+        setUploadProgress(null);
       }
     }
-    setBusy(false);
+
+    if (unmountedRef.current) return;
     setItems(null);
     await queryClient.invalidateQueries({ queryKey: ["attachments", prescriptionId] });
     await queryClient.invalidateQueries({ queryKey: ["prescriptions"] });
     if (uploaded > 0) {
       toast.success(uploaded === 1 ? "Photo uploaded" : `${uploaded} files uploaded`);
     }
-    if (inputRef.current) inputRef.current.value = "";
   }
 
   async function confirmRemove() {
@@ -225,7 +259,11 @@ export function AttachmentManager({
                 {busy ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                    <span className="text-xs font-semibold">Uploading…</span>
+                    <span className="text-xs font-semibold">
+                      {uploadProgress && uploadProgress.total > 1
+                        ? `Uploading ${uploadProgress.current} of ${uploadProgress.total}…`
+                        : "Uploading…"}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -259,6 +297,7 @@ export function AttachmentManager({
         multiple
         accept="image/jpeg,image/png,image/webp,application/pdf"
         className="hidden"
+        disabled={busy}
         onChange={(e) => handleFiles(e.target.files)}
       />
       <p className="text-xs leading-relaxed text-muted-foreground">
